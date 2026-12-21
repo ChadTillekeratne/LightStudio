@@ -26,3 +26,9 @@ docs/design/LightStudio-icons.png
 *.pem
 .env
 .env.*
+
+src/Windows/bin/
+src/Windows/obj/
+tests/Windows/bin/
+tests/Windows/obj/
+*.lspair

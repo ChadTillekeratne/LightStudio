@@ -16,3 +16,4 @@ check NeewerChecks src/Neewer/Protocol.swift src/UI/ColorWheel.swift
 check StudioChecks src/App/{Controller,Integration}.swift src/Amaran/*.swift src/Models/*.swift src/Neewer/*.swift
 "$runtime/bin/node" --experimental-strip-types tests/packets.mjs
 "$runtime/bin/node" --experimental-strip-types tests/pair.mjs
+"$runtime/bin/node" --experimental-strip-types tests/transfer.mjs

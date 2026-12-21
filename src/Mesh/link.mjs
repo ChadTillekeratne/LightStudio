@@ -1,3 +1,4 @@
+import { controller, pack, unpack } from './transfer.mjs';
 import { Pair, Configure } from './pairing.mjs';
 import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
@@ -80,8 +81,8 @@ function run(row) {
       },
     );
   }
-  const mesh = new MeshCrypto(row.net, row.app);
-  const source = 0x7ffe;
+  let mesh = new MeshCrypto(row.net, row.app);
+  let source = controller(db);
   let devices,
     queue = [],
     timer,
@@ -171,6 +172,33 @@ function run(row) {
   createInterface({ input: process.stdin })
     .on('line', (line) => {
       const m = JSON.parse(line);
+      if (m.transfer) {
+        const reply = result => emit({ transferID: m.transferID, ...result });
+        if (config || session || db.prepare('SELECT 1 FROM enrolled WHERE done=0').get())
+          return reply({ failure: 'Finish pairing your light first.' });
+        if (m.transfer === 'export') {
+          if (source !== 0x7ffe) return reply({ failure: 'Export from the original Mac.' });
+          if (!devices.size) return reply({ failure: 'Pair an amaran light before exporting.' });
+          try {
+            reply({ archive: pack(db, m.password).toString('base64') });
+          } catch { reply({ failure: 'Could not export pairing.' }); }
+          return;
+        }
+        if (m.transfer !== 'import') return;
+        if (devices.size || phase || source !== 0x7ffe)
+          return reply({ failure: 'This Mac already has an amaran pairing. Nothing was replaced.' });
+        try {
+          unpack(db, m.password, Buffer.from(m.archive, 'base64'));
+        } catch {
+          return reply({ failure: 'Check the file and password. Import requires an unused amaran network.' });
+        }
+        row = db.prepare('SELECT * FROM pairing').get();
+        mesh = new MeshCrypto(row.net, row.app);
+        source = controller(db);
+        refresh();
+        reply({ imported: true });
+        return;
+      }
       if (m.beginPair || m.pairRx) {
         try {
           if (m.beginPair) enroll(m.beginPair);

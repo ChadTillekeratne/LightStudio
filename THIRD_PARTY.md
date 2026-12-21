@@ -11,3 +11,7 @@ The build downloads the [official Node.js 22.24.0 macOS arm64 distribution](http
 ## Protocol references
 
 The NEEWER integration used [NeewerLite](https://github.com/keefo/NeewerLite) and [NeewerLite-Python](https://github.com/taburineagle/NeewerLite-Python) as references for device identification and packet formats. The pairing flow used [aarondfrancis/amaran](https://github.com/aarondfrancis/amaran) as a reference for Bluetooth Mesh configuration.
+
+## Windows runtime
+
+The Windows packages include the [Node.js 22.24.0 Windows x64 distribution](https://nodejs.org/dist/v22.24.0/) verified in `src/Windows/build.py`. Its license is in `Mesh/Node-LICENSE`. The self-contained build also includes the [Microsoft .NET runtime](https://github.com/dotnet/runtime/blob/main/LICENSE.TXT).

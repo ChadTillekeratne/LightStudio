@@ -40,13 +40,13 @@ for target in "${targets[@]}"; do
 <key>CFBundleIdentifier</key><string>$identifier</string>
 <key>CFBundleName</key><string>$name</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>2.0</string>
-<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleShortVersionString</key><string>2.1</string>
+<key>CFBundleVersion</key><string>3</string>
 <key>NSBluetoothAlwaysUsageDescription</key><string>Find, pair and control your studio lights over Bluetooth.</string>
 <key>LSUIElement</key><true/>
 </dict></plist>
 PLIST
-    swiftc -D "$flag" -parse-as-library src/*/*.swift -o "$dir/MacOS/$exe"
+    swiftc -target arm64-apple-macosx14.0 -D "$flag" -parse-as-library src/*/*.swift -o "$dir/MacOS/$exe"
     codesign --force --sign - "$app"
     codesign --verify --strict --deep "$app"
     if [[ -d ".build/$name.app" ]]; then

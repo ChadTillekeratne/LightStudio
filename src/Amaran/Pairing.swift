@@ -102,6 +102,12 @@ struct MeshSetup: View {
                     Button("Add") { light.add(id) }
                 }
             }
+            HStack {
+                Button("Export Pairing…") { PairingFile.prompt(light, exporting: true) }
+                Button("Import Pairing…") { PairingFile.prompt(light, exporting: false) }
+            }
+            .disabled(light.joining || light.bridge == nil)
+            .help("Share amaran pairing with another Mac")
             Text("Pair new light · Experimental").fontWeight(.medium)
             if light.newLights.isEmpty && !light.joining {
                 Text("Scanning for unpaired Bluetooth Mesh lights. Put only the new light in pairing mode.")

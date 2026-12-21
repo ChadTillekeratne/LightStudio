@@ -99,7 +99,24 @@ struct Panel: View {
     }
 }
 
-@main struct LightStudio: App {
+@main enum EntryPoint {
+    @MainActor static func main() {
+        if combined, CommandLine.arguments.count == 2,
+            ["--login-on", "--login-off", "--login-status"].contains(CommandLine.arguments[1])
+        {
+            let setting = LoginSetting()
+            let option = CommandLine.arguments[1]
+            if option != "--login-status" { setting.set(option == "--login-on") }
+            if let error = setting.failure { print(error); exit(1) }
+            if setting.status == .requiresApproval { print("Approval required"); exit(2) }
+            print(setting.status == .enabled ? "Enabled" : "Disabled")
+            return
+        }
+        LightStudio.main()
+    }
+}
+
+struct LightStudio: App {
     @StateObject private var controller = Controller()
     var body: some SwiftUI.Scene {
         MenuBarExtra {

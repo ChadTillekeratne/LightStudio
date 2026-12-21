@@ -18,6 +18,58 @@ final class Light: ObservableObject {
     private var process: Process?
     private var input = Pipe()
     private var buffer = Data()
+    private var transferID: String?
+    private var destination: URL?
+
+    func transfer(password: String, url: URL, exporting: Bool) {
+        guard transferID == nil, process?.isRunning == true else {
+            PairingFile.notice("Pairing helper is busy or unavailable.")
+            return
+        }
+        let id = UUID().uuidString
+        var request: [String: Any] = [
+            "transferID": id, "transfer": exporting ? "export" : "import", "password": password
+        ]
+        if !exporting {
+            guard let file = try? FileHandle(forReadingFrom: url) else {
+                PairingFile.notice("Cannot open this file.")
+                return
+            }
+            defer { try? file.close() }
+            guard let bytes = try? file.read(upToCount: 1048577), bytes.count <= 1048576 else {
+                PairingFile.notice("Invalid pairing file.")
+                return
+            }
+            request["archive"] = bytes.base64EncodedString()
+        }
+        transferID = id
+        destination = exporting ? url : nil
+        pipe(request)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
+            guard let self, self.transferID == id else { return }
+            self.transferID = nil
+            self.destination = nil
+            PairingFile.notice("No response. Reopen LightStudio and check Manage Lights.")
+        }
+    }
+
+    private func finishTransfer(_ response: [String: Any]) {
+        guard let id = response["transferID"] as? String, id == transferID else { return }
+        let url = destination
+        transferID = nil
+        destination = nil
+        if let error = response["failure"] as? String { PairingFile.notice(error); return }
+        if let url, let value = response["archive"] as? String, let data = Data(base64Encoded: value) {
+            do {
+                try data.write(to: url, options: .atomic)
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            } catch { PairingFile.notice("Could not save the encrypted file.") }
+        } else if response["imported"] as? Bool == true {
+            UserDefaults.standard.removeObject(forKey: radio.savedID)
+            radio.retry()
+            PairingFile.notice("Pairing imported. Quit the other Mac’s controller if the light stays offline.")
+        }
+    }
 
     let radio = Radio()
     init(_ owner: Controller) {
@@ -73,6 +125,7 @@ final class Light: ObservableObject {
             let row = buffer.prefix(upTo: end)
             buffer.removeSubrange(...end)
             if let m = try? JSONSerialization.jsonObject(with: row) as? [String: Any] {
+                if m["transferID"] != nil { finishTransfer(m); continue }
                 if let b = m["pairWrite"] as? String, let data = Data(base64Encoded: b) {
                     owner?.enrollment.write(data)
                 }
