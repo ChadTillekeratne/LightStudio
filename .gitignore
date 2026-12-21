@@ -1,0 +1,28 @@
+# Build outputs and tool caches
+.build/
+.swiftpm/
+DerivedData/
+*.app/
+*.dSYM/
+*.dmg
+*.pkg
+*.zip
+*.tar.gz
+*.xcuserstate
+xcuserdata/
+node_modules/
+.DS_Store
+docs/design/LightStudio-icons.png
+
+# Local device state, logs and signing material
+*.sqlite*
+*.db
+*.db-*
+*.log
+*.status
+*.p12
+*.p8
+*.mobileprovision
+*.pem
+.env
+.env.*
