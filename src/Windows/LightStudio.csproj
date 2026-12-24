@@ -10,6 +10,7 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <Version>2.11.1</Version>
     <AssemblyName>LightStudio</AssemblyName>
   </PropertyGroup>
 </Project>

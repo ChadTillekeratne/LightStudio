@@ -14,15 +14,20 @@ import Foundation
         precondition(lib.move(ids[0], to: main, tile: ids[1]))
         precondition(lib.items == [a, b, c, a])
         lib.create("Custom")
-        let dest = lib.shelves[0].id
+        let dest = lib.shelves[1].id
         lib.toggle(dest)
         precondition(lib.move(ids[0], to: dest))
-        precondition(!lib.shelves[0].collapsed && lib.selected == ids[0])
+        precondition(!lib.shelves[1].collapsed && lib.selected == ids[0])
         lib.update(b)
-        precondition(lib.shelves[0].tiles[0].look == b && lib.items.last == a)
+        precondition(lib.shelves[1].tiles[0].look == b && lib.shelves[0].tiles.last?.look == a)
         precondition(lib.move(ids[2], to: dest, tile: ids[0]))
-        precondition(lib.shelves[0].tiles.map(\.look) == [c, b])
-        precondition(lib.move(dest, to: main))
+        precondition(lib.shelves[1].tiles.map(\.look) == [c, b])
+        precondition(!lib.move(dest, to: main))
+        lib.create("Other")
+        let other = lib.shelves[1].id
+        precondition(lib.move(dest, to: other))
+        precondition(lib.move(other, to: dest))
+        lib.dissolve(other)
         precondition(lib.shelves.last?.id == dest)
         lib.rename(dest, to: "Effects")
         lib.toggle(dest)
@@ -31,6 +36,7 @@ import Foundation
         precondition(
             loaded.selected == nil && loaded.shelves.last?.title == "Effects"
                 && loaded.shelves.last!.collapsed)
+        precondition(loaded.shelves.first?.unsectioned == true)
         loaded.dissolve(dest)
         precondition(loaded.items == [b, a, c, b] && loaded.shelves.count == 1)
         loaded.dissolve(main)

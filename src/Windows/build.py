@@ -20,6 +20,12 @@ mesh.mkdir(exist_ok=True)
 for name in ["crypto.mts","effects.mts","packets.mts","telink.mts","LICENSE"]:
     shutil.copy(Path("../Mesh/vendor") / name, mesh)
 shutil.copy("link.mjs", mesh)
+for name in ["transfer.mjs","discovery.mjs"]:
+    shutil.copy(Path("../Mesh")/name,mesh)
+for name in ["link.mjs","pairing.mjs"]:
+    src=Path("../Mesh")/name
+    (mesh/("controller.mjs" if name=="link.mjs" else name)).write_text(src.read_text().replace("./vendor/","./"))
+
 shutil.copy("README.txt", out)
 with zipfile.ZipFile(archive) as z:
     (out / "node.exe").write_bytes(z.read(release + "/node.exe"))

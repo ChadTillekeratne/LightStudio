@@ -3,7 +3,7 @@ using Windows.Devices.Bluetooth.Advertisement;
 using Windows.Devices.Bluetooth.GenericAttributeProfile;
 using System.Runtime.InteropServices.WindowsRuntime;
 
-sealed class Discovery(Form owner, Action<ulong> found, Action<string> status) : IDisposable
+sealed class Discovery(Form owner, Action<ulong> found, Action<string> status, Action<ulong, string> unpaired) : IDisposable
 {
     readonly BluetoothLEAdvertisementWatcher scan = new() { ScanningMode = BluetoothLEScanningMode.Active };
     bool closed;
@@ -18,6 +18,12 @@ sealed class Discovery(Form owner, Action<ulong> found, Action<string> status) :
         scan.Received += (_, e) =>
         {
             var name = e.Advertisement.LocalName.ToUpperInvariant();
+            if (e.Advertisement.ServiceUuids.Contains(Guid.Parse("00001827-0000-1000-8000-00805f9b34fb")) ||
+                e.Advertisement.GetSectionsByType(0x16).Any(section => section.Data.ToArray() is [0x27, 0x18, ..]))
+            {
+                var addr = e.BluetoothAddress;
+                Post(() => unpaired(addr, string.IsNullOrEmpty(name) ? "Mesh " + addr.ToString("X12")[8..] : name));
+            }
             if (!name.Contains("TL60") && !name.Contains("20210036") && !name.Contains("20230064")) return;
             var address = e.BluetoothAddress;
             Post(() => { found(address); });

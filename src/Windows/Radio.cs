@@ -5,7 +5,7 @@ using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.Advertisement;
 using Windows.Devices.Bluetooth.GenericAttributeProfile;
 
-sealed class Radio(Form owner, Action<string> status, Action<bool, int, int> reading) : IDisposable
+sealed class Radio(Form owner, Action<string> status, Action<JsonElement> reading) : IDisposable
 {
     static Guid Id(string n) => Guid.Parse($"0000{n}-0000-1000-8000-00805f9b34fb");
     static readonly string Cache = Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Amaran Mini"), "device.txt");
@@ -21,6 +21,16 @@ sealed class Radio(Form owner, Action<string> status, Action<bool, int, int> rea
     readonly Queue<byte[]> queue = new();
     readonly List<byte> frame = new();
     int mtu = 20;
+    string? joining;
+    public void Pair(ulong address, string name)
+    {
+        CloseLink(); joining = name; last = Environment.TickCount64; _ = Connect(address, session);
+    }
+    void EndPair()
+    {
+        joining = null; Send(new { cancelPair = true }); CloseLink(); last = Environment.TickCount64 - 10500;
+    }
+
 
     void Ui(Action action)
     {
@@ -56,6 +66,18 @@ sealed class Radio(Form owner, Action<string> status, Action<bool, int, int> rea
                 return;
             }
             var m = JsonSerializer.Deserialize<JsonElement>(e.Data);
+            if (m.TryGetProperty("devices", out var devices))
+            {
+                reading(m);
+                if (!ready && devices.GetArrayLength() > 0) { ready = true; Retry(); }
+                return;
+            }
+            if (m.TryGetProperty("pairWrite", out var bytes)) { if (joining != null && writer != null) Enqueue(bytes.GetBytesFromBase64()); return; }
+            if (m.TryGetProperty("pairDone", out _) || m.TryGetProperty("pairError", out _))
+            {
+                EndPair(); reading(m); return;
+            }
+            if (m.TryGetProperty("transferID", out _) || m.TryGetProperty("setupStatus", out _)) { reading(m); return; }
             if (m.TryGetProperty("setup", out _)) { status("Import your amaran.db to begin"); return; }
             if (m.TryGetProperty("ready", out _)) { ready = true; Retry(); return; }
             if (m.TryGetProperty("match", out var id) && scanning && ulong.TryParse(id.GetString(), out var addr))
@@ -69,7 +91,7 @@ sealed class Radio(Form owner, Action<string> status, Action<bool, int, int> rea
             {
                 if (!live && device != null) File.WriteAllText(Cache, device.BluetoothAddress.ToString());
                 live = true; attempts = 0; last = Environment.TickCount64;
-                reading(on.GetBoolean(), (int)Math.Round(m.GetProperty("brightness").GetDouble()), m.GetProperty("temp").GetInt32());
+                reading(m);
             }
         });
         p.Start(); p.BeginOutputReadLine();
@@ -82,12 +104,18 @@ sealed class Radio(Form owner, Action<string> status, Action<bool, int, int> rea
     }
     void Tick(object? sender, EventArgs e)
     {
+        if (joining != null)
+        {
+            if (Environment.TickCount64 - last > 60000) { EndPair(); status("Pairing timed out"); }
+            return;
+        }
         if (!ready) return;
         if (Environment.TickCount64 - last > 12000) Search();
         else if (writer != null) Send(new { poll = true });
     }
     public void Retry()
     {
+        if (joining != null) return;
         attempts = 0;
         if (!ready) Start(); else Search();
     }
@@ -130,13 +158,13 @@ sealed class Radio(Form owner, Action<string> status, Action<bool, int, int> rea
             var d = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
             if (token != session) { d?.Dispose(); return; }
             device = d ?? throw new IOException();
-            var list = await d.GetGattServicesForUuidAsync(Id("1828"), BluetoothCacheMode.Uncached);
+            var list = await d.GetGattServicesForUuidAsync(Id(joining == null ? "1828" : "1827"), BluetoothCacheMode.Uncached);
             if (token != session) { foreach (var svc in list.Services) svc.Dispose(); return; }
             service = list.Services.First();
             var chars = await service.GetCharacteristicsAsync(BluetoothCacheMode.Uncached);
             if (token != session) return;
-            writer = chars.Characteristics.First(c => c.Uuid == Id("2add"));
-            reader = chars.Characteristics.First(c => c.Uuid == Id("2ade"));
+            writer = chars.Characteristics.First(c => c.Uuid == Id(joining == null ? "2add" : "2adb"));
+            reader = chars.Characteristics.First(c => c.Uuid == Id(joining == null ? "2ade" : "2adc"));
             mtu = Math.Max(20, service.Session.MaxPduSize - 3);
             reader.ValueChanged += (s, a) =>
             {
@@ -146,12 +174,13 @@ sealed class Radio(Form owner, Action<string> status, Action<bool, int, int> rea
             var result = await reader.WriteClientCharacteristicConfigurationDescriptorAsync(GattClientCharacteristicConfigurationDescriptorValue.Notify);
             if (token != session) return;
             if (result != GattCommunicationStatus.Success) throw new IOException();
-            if (!live) status("Waiting for mesh beacon");
+            if (joining != null) Send(new { beginPair = joining }); else if (!live) status("Waiting for mesh beacon");
         }
         catch { if (token == session) Fail(); }
     }
     void Fail()
     {
+        if (joining != null) { EndPair(); status("Pairing failed"); return; }
         CloseLink(); status("Connection lost · Retrying");
         last = Environment.TickCount64 - 9500;
     }
@@ -162,7 +191,7 @@ sealed class Radio(Form owner, Action<string> status, Action<bool, int, int> rea
         if (sar < 2) { frame.Clear(); frame.Add((byte)(data[0] & 63)); }
         if (frame.Count == 0 || frame.Count + data.Length > 512) { frame.Clear(); return; }
         frame.AddRange(data[1..]);
-        if (sar == 0 || sar == 3) { Send(new { rx = Convert.ToBase64String(frame.ToArray()) }); frame.Clear(); }
+        if (sar == 0 || sar == 3) { if (joining != null) { if (frame[0] == 3) Send(new { pairRx = Convert.ToBase64String(frame.Skip(1).ToArray()) }); } else Send(new { rx = Convert.ToBase64String(frame.ToArray()) }); frame.Clear(); }
     }
     void Enqueue(byte[] data)
     {

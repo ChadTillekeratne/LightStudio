@@ -10,9 +10,10 @@ import { homedir } from 'node:os';
 import { mkdirSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 const emit = (obj) => console.log(JSON.stringify(obj));
-const base = homedir() + '/Library/Application Support/';
-const dir = base + 'Verge Bar';
-process.umask(0o077);
+const windows = process.platform === 'win32' || process.env.LIGHTSTUDIO_WINDOWS_TEST === '1';
+const base = windows ? process.env.APPDATA + '/' : homedir() + '/Library/Application Support/';
+const dir = windows ? process.env.LOCALAPPDATA + '/Amaran Mini' : base + 'Verge Bar';
+if (!windows) process.umask(0o077);
 mkdirSync(dir, { recursive: true, mode: 0o700 });
 const db = new DatabaseSync(dir + '/controller.sqlite');
 db.exec(
@@ -83,13 +84,14 @@ function run(row) {
   }
   let mesh = new MeshCrypto(row.net, row.app);
   let source = controller(db);
+  if (windows && row.address && source === 0x7ffe) source = 0x7ffd;
   let devices,
     queue = [],
     timer,
     cursor = 0;
   function refresh() {
     devices = catalog(db, row, base + 'amaran Desktop/', fs, DatabaseSync);
-    emit({ devices: [...devices].map(([id, name]) => ({ id, name })) });
+    emit({ primary: row.address, devices: [...devices].map(([id, name]) => ({ id, name })) });
   }
   refresh();
   function poll() {
@@ -177,7 +179,7 @@ function run(row) {
         if (config || session || db.prepare('SELECT 1 FROM enrolled WHERE done=0').get())
           return reply({ failure: 'Finish pairing your light first.' });
         if (m.transfer === 'export') {
-          if (source !== 0x7ffe) return reply({ failure: 'Export from the original Mac.' });
+          if (source !== 0x7ffe && source !== 0x7ffd) return reply({ failure: 'Export from the original computer.' });
           if (!devices.size) return reply({ failure: 'Pair an amaran light before exporting.' });
           try {
             reply({ archive: pack(db, m.password).toString('base64') });
@@ -186,7 +188,7 @@ function run(row) {
         }
         if (m.transfer !== 'import') return;
         if (devices.size || phase || source !== 0x7ffe)
-          return reply({ failure: 'This Mac already has an amaran pairing. Nothing was replaced.' });
+          return reply({ failure: 'This computer already has an amaran pairing. Nothing was replaced.' });
         try {
           unpack(db, m.password, Buffer.from(m.archive, 'base64'));
         } catch {

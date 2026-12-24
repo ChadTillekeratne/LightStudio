@@ -89,7 +89,7 @@ struct MeshSetup: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Text("amaran lights").bold()
+                Text("Mesh discovery").font(.caption)
                 Spacer()
                 Button("Scan") { light.discoverMesh() }.disabled(light.joining)
             }

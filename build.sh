@@ -40,8 +40,11 @@ for target in "${targets[@]}"; do
 <key>CFBundleIdentifier</key><string>$identifier</string>
 <key>CFBundleName</key><string>$name</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>2.1</string>
-<key>CFBundleVersion</key><string>3</string>
+<key>CFBundleShortVersionString</key><string>2.11.1</string>
+<key>CFBundleVersion</key><string>23</string>
+<key>NSBonjourServices</key><array><string>_nanoleafapi._tcp</string></array>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+<key>NSLocalNetworkUsageDescription</key><string>Discover and control Govee and Nanoleaf lights on your local network.</string>
 <key>NSBluetoothAlwaysUsageDescription</key><string>Find, pair and control your studio lights over Bluetooth.</string>
 <key>LSUIElement</key><true/>
 </dict></plist>

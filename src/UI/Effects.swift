@@ -1,7 +1,7 @@
 import SwiftUI
 
-struct Effects: View {
-    @ObservedObject var light: Controller
+struct EffectParameters: View {
+    @Binding var look: Look
     @Binding var scene: Scene
     func adjust(
         _ text: String, _ value: Binding<Double>, _ limits: ClosedRange<Double>, _ unit: String = "",
@@ -17,7 +17,7 @@ struct Effects: View {
     @ViewBuilder var parameters: some View {
         if scene.range {
             adjust("Minimum", $scene.low, 0...100, "%")
-                .onChange(of: scene.low) { _, n in if n > light.look.brightness { light.look.brightness = n }
+                .onChange(of: scene.low) { _, n in if n > look.brightness { look.brightness = n }
                 }
         }
         if scene.id == 14 {
@@ -27,12 +27,12 @@ struct Effects: View {
             }.pickerStyle(.segmented)
         }
         if [1, 2, 3, 4, 5, 6, 8, 11, 15].contains(scene.id) || (scene.id == 14 && !scene.colorLoop) {
-            adjust("Temperature", $light.look.temp, 2500...10000, " K", 100)
-            if scene.id != 1 && scene.id != 14 { adjust("Tint", $light.look.tint, -50...50) }
+            adjust("Temperature", $look.temp, 2500...10000, " K", 100)
+            if scene.id != 1 && scene.id != 14 { adjust("Tint", $look.tint, -50...50) }
         }
         if [7, 9].contains(scene.id) || (scene.id == 14 && scene.colorLoop) {
-            adjust("Hue", $light.look.hue, 0...360, "°")
-            if scene.id != 14 { adjust("Saturation", $light.look.saturation, 0...100, "%") }
+            adjust("Hue", $look.hue, 0...360, "°")
+            if scene.id != 14 { adjust("Saturation", $look.saturation, 0...100, "%") }
         }
         if scene.id == 12 {
             adjust("First hue", $scene.startHue, 0...360, "°")
@@ -70,10 +70,19 @@ struct Effects: View {
             ) {
                 ForEach(1...Scene.names.count, id: \.self) { i in Text(Scene.names[i - 1]).tag(i) }
             }
-            adjust(scene.range ? "Maximum" : "Brightness", $light.look.brightness, 0...100, "%")
-                .onChange(of: light.look.brightness) { _, b in if scene.low > b { scene.low = b } }
+            adjust(scene.range ? "Maximum" : "Brightness", $look.brightness, 0...100, "%")
+                .onChange(of: look.brightness) { _, b in if scene.low > b { scene.low = b } }
             adjust("Speed", $scene.speed, 1...10)
             parameters
+        }
+    }
+}
+struct Effects: View {
+    @ObservedObject var light: Controller
+    @Binding var scene: Scene
+    var body: some View {
+        VStack(spacing: 9) {
+            EffectParameters(look: $light.look, scene: $scene)
             if !light.canPlay {
                 Text(
                     light.legacy

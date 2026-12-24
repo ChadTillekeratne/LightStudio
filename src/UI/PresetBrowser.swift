@@ -2,13 +2,15 @@ import SwiftUI
 
 struct PresetBrowser: View {
     @ObservedObject var light: Controller
-    private var sections: [Shelf] { light.presets.shelves }
+    private var sections: [Shelf] {
+        light.presets.visible(for: Set(light.selected.map(\.id)), editing: light.editing)
+    }
     private var name: String { light.sectionName.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var height: CGFloat {
         let total = sections.reduce(0) { sum, s in
-            sum + 35 + (s.collapsed ? 0 : max(36, ((s.tiles.count + 2) / 3) * 69))
+            sum + (s.unsectioned ? 0 : 35) + (s.collapsed ? 0 : max(36, ((s.tiles.count + 2) / 3) * 89))
         }
-        return CGFloat(min(193, total))
+        return CGFloat(min(light.showingLeafScenes ? 124 : 193, total))
     }
     func drop(_ items: [String], _ section: UUID, _ tile: UUID? = nil) -> Bool {
         light.dropTarget = nil
@@ -41,33 +43,55 @@ struct PresetBrowser: View {
     }
     var body: some View {
         VStack(spacing: 7) {
-            HStack {
-                Text("Presets").bold()
-                Spacer()
-                if light.editing {
-                    Button("Add Section", systemImage: "folder.badge.plus") { begin() }.buttonStyle(.link)
-                }
-                Button(light.editing ? "Done" : "Edit") {
-                    if light.naming { finish() }
-                    light.editing.toggle()
-                }.buttonStyle(.link)
-                if !light.editing {
-                    if sections.count == 1 {
-                        Button("+ Add current") {
-                            light.presets.add(light.look)
-                            light.store()
-                        }
-                    } else {
-                        Menu("+ Add current") {
-                            ForEach(sections) { s in
-                                Button(s.title) {
-                                    light.presets.add(light.look, to: s.id)
-                                    light.store()
-                                }
+            HStack(spacing: 6) {
+                Button {
+                    withAnimation { expanded.toggle() }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "chevron.right").font(.caption2.bold())
+                            .rotationEffect(.degrees(expanded ? 90 : 0))
+                        Text("Device Presets").font(.callout.bold()).lineLimit(1).frame(height: 22)
+                        Spacer(minLength: 0)
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityValue(expanded ? "Expanded" : "Collapsed")
+                if expanded {
+                    if light.editing {
+                        Button("Add Section") { begin() }.buttonStyle(.link)
+                    }
+                    Button(light.editing ? "Done" : "Edit") {
+                        if light.naming { finish() }
+                        light.editing.toggle()
+                    }.buttonStyle(.link)
+                    if !light.editing && (!light.showingLeafScenes || light.currentNativeScene != nil) {
+                        if light.presets.shelves.count == 1 {
+                            Button("+ Add current") {
+                                light.addPreset()
                             }
-                        }.fixedSize()
+                        } else {
+                            Menu("+ Add current") {
+                                ForEach(light.presets.shelves) { s in
+                                    Button(s.menuTitle) {
+                                        light.addPreset(to: s.id)
+                                    }
+                                }
+                            }.fixedSize()
+                        }
                     }
                 }
+            }
+            if expanded { browserContents }
+        }
+    }
+    @AppStorage("panel.presets.expanded") private var expanded = true
+    private var browserContents: some View {
+        VStack(spacing: 7) {
+            if sections.isEmpty {
+                Text(
+                    light.showingLeafScenes
+                        ? "Right-click a scene to save a preset."
+                        : "Use + Add current to save a preset for the selected light."
+                )
+                .font(.caption).foregroundStyle(.secondary)
             }
             if light.naming && light.editing && light.renameID == nil {
                 HStack {
@@ -76,39 +100,50 @@ struct PresetBrowser: View {
                     Button("Add") { finish() }.disabled(name.isEmpty)
                 }
             }
-            if !light.editing && light.presets.changed(light.look) {
+            if !light.editing && (!light.showingLeafScenes || light.currentNativeScene != nil)
+                && light.presets.changed(light.look, nanoleaf: light.currentNativeScene)
+            {
                 HStack {
                     Text("Preset edited").foregroundStyle(.secondary)
                     Spacer()
                     Button("Save changes") {
-                        light.presets.update(light.look)
+                        light.presets.update(light.look, nanoleaf: light.currentNativeScene)
                         light.store()
-                    }.buttonStyle(.borderedProminent)
+                    }.buttonStyle(.borderedProminent).disabled(!light.canUpdatePreset)
+                        .help("All assigned lights must support the new settings.")
                 }
             }
             ScrollViewReader { scroll in
                 ScrollView {
                     VStack(spacing: 5) {
                         ForEach(sections) { s in
-                            header(s).id(s.id)
-                            if !s.collapsed {
-                                if s.tiles.isEmpty {
-                                    Text("Drop presets here").font(.caption).foregroundStyle(.secondary)
-                                        .frame(maxWidth: .infinity, minHeight: 30)
-                                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-                                        .dropDestination(for: String.self) { items, _ in
-                                            drop(items, s.id)
-                                        } isTargeted: {
-                                            highlight(s.id, $0)
+                            VStack(spacing: 5) {
+                                if !s.unsectioned { header(s) }
+                                if !s.collapsed {
+                                    if s.tiles.isEmpty {
+                                        Text(
+                                            light.editing
+                                                ? (s.unsectioned
+                                                    ? "Drop here for no section" : "Drop presets here")
+                                                : "Use + Add current to save this light’s settings."
+                                        ).font(.caption).foregroundStyle(.secondary)
+                                            .frame(maxWidth: .infinity, minHeight: 30)
+                                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                                            .dropDestination(for: String.self) { items, _ in
+                                                drop(items, s.id)
+                                            } isTargeted: {
+                                                highlight(s.id, $0)
+                                            }
+                                    } else {
+                                        LazyVGrid(
+                                            columns: Array(repeating: GridItem(.flexible()), count: 3),
+                                            spacing: 7
+                                        ) {
+                                            ForEach(s.tiles) { item in tile(item, s) }
                                         }
-                                } else {
-                                    LazyVGrid(
-                                        columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 7
-                                    ) {
-                                        ForEach(s.tiles) { item in tile(item, s) }
                                     }
                                 }
-                            }
+                            }.id(s.id)
                         }
                     }
                 }.frame(height: height).scrollBounceBehavior(.basedOnSize)
@@ -162,11 +197,10 @@ struct PresetBrowser: View {
         }
         .contextMenu {
             Button("Add current here") {
-                light.presets.add(light.look, to: s.id)
-                light.store()
+                light.addPreset(to: s.id)
             }
             Button("Rename section…") { begin(s) }
-            if sections.count > 1 {
+            if light.presets.shelves.count > 1 {
                 Button("Remove section and keep presets") {
                     light.presets.dissolve(s.id)
                     light.store()
@@ -189,56 +223,98 @@ struct PresetBrowser: View {
                 ? "Click the section name to rename it"
                 : "Click to expand or collapse, drag to reorder, or right-click for section options")
     }
+    @ViewBuilder func assignment(_ item: Tile) -> some View {
+        Text("Applies To")
+        ForEach(light.rig.lights) { device in
+            let enabled = item.deviceIDs?.contains(device.id) == true
+            Toggle(
+                device.name,
+                isOn: Binding(
+                    get: { light.presets.tile(item.id)?.deviceIDs?.contains(device.id) == true },
+                    set: { light.setPresetTarget(item.id, device: device, enabled: $0) }
+                )
+            ).disabled(
+                enabled
+                    ? light.assigned(item).count == 1
+                    : !light.supports(device, look: item.look, native: item.nanoleaf))
+        }
+    }
     func tile(_ item: Tile, _ section: Shelf) -> some View {
         let l = item.look
-        let unavailable = light.whiteOnly && (l.rgb || l.scene != nil)
+        let devices = light.assigned(item)
+        let unavailable = devices.isEmpty
+        let names = devices.map(\.name).joined(separator: ", ")
+        let label = devices.count > 1 ? "\(devices.count) lights" : devices.first?.name ?? "Assign lights"
         let selected = light.presets.selected == item.id
-        return Button {
-            if light.editing {
-                light.presets.remove(item.id)
-                light.store()
-            } else if !unavailable {
-                light.presets.selected = item.id
-                light.look = light.whiteOnly ? Studio.white(l) : l
-                light.applyPreset(light.look)
-            }
-        } label: {
-            VStack(spacing: 4) {
+        return VStack(spacing: 0) {
+            Button {
                 if light.editing {
-                    Image(systemName: "minus.circle.fill").foregroundStyle(.red)
-                } else if l.scene != nil {
-                    Image(systemName: "sparkles").foregroundStyle(.purple)
-                } else {
-                    Capsule().fill(l.tileColor).frame(width: 40, height: 7)
+                    light.presets.remove(item.id)
+                    light.store()
+                } else if !unavailable {
+                    light.recallPreset(item.id)
                 }
-                Text(String(Int(l.brightness)) + "%").bold()
-                Text(
-                    l.scene?.name
-                        ?? (l.rgb
-                            ? String(Int(l.hue)) + "° · " + String(Int(l.saturation)) + "%"
-                            : String(Int(l.temp)) + " K")
-                ).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
-            }.frame(maxWidth: .infinity, minHeight: 62).background(
-                .quaternary, in: RoundedRectangle(cornerRadius: 10)
-            )
-            .opacity(!light.editing && unavailable ? 0.45 : 1)
-            .overlay {
-                if light.dropTarget == item.id || (!light.editing && selected) {
-                    RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor, lineWidth: 2)
+            } label: {
+                VStack(spacing: 4) {
+                    if light.editing {
+                        Image(systemName: "minus.circle.fill").foregroundStyle(.red)
+                    } else if let name = item.nanoleaf, let id = light.singleLeaf,
+                        let palette = light.leafPalettes[id]?[name], !palette.isEmpty
+                    {
+                        Capsule().fill(
+                            LinearGradient(
+                                colors: palette.map(Color.init(nanoleafRGB:)),
+                                startPoint: .leading, endPoint: .trailing)
+                        ).frame(width: 48, height: 7)
+                    } else if l.scene != nil || item.nanoleaf != nil {
+                        Image(systemName: "sparkles").foregroundStyle(.purple)
+                    } else {
+                        Capsule().fill(l.tileColor).frame(width: 40, height: 7)
+                    }
+                    Text(String(Int(l.brightness)) + "%").bold()
+                    Text(
+                        item.nanoleaf ?? l.scene?.name
+                            ?? (l.rgb
+                                ? String(Int(l.hue)) + "° · " + String(Int(l.saturation)) + "%"
+                                : String(Int(l.temp)) + " K")
+                    ).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
+                }.frame(maxWidth: .infinity, minHeight: 58)
+                    .contentShape(Rectangle())
+            }.buttonStyle(.plain).help(light.editing ? "Remove preset" : "Apply to " + names)
+            Menu {
+                assignment(item)
+            } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: "lightbulb.2")
+                    Text(label).lineLimit(1).truncationMode(.middle)
+                    Image(systemName: "chevron.down").font(.system(size: 8))
+                }.font(.caption2).padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 20)
+            }.menuStyle(.borderlessButton).menuIndicator(.hidden)
+                .help("Applies to: " + names)
+        }.padding(.bottom, 3).background(
+            .quaternary, in: RoundedRectangle(cornerRadius: 10)
+        )
+        .opacity(!light.editing && unavailable ? 0.45 : 1)
+        .overlay {
+            if light.dropTarget == item.id || (!light.editing && selected) {
+                RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor, lineWidth: 2)
+                    .allowsHitTesting(false)
+            }
+        }
+        .draggable("lightstudio/" + item.id.uuidString)
+        .dropDestination(for: String.self) { items, _ in
+            drop(items, section.id, item.id)
+        } isTargeted: {
+            highlight(item.id, $0)
+        }
+        .contextMenu {
+            Menu("Applies To") { assignment(item) }
+            ForEach(light.presets.shelves.filter { $0.id != section.id }) { s in
+                Button(s.unsectioned ? "Remove from section" : "Move to " + s.title) {
+                    _ = drop(["lightstudio/" + item.id.uuidString], s.id)
                 }
             }
-        }.buttonStyle(.plain)
-            .draggable("lightstudio/" + item.id.uuidString)
-            .dropDestination(for: String.self) { items, _ in
-                drop(items, section.id, item.id)
-            } isTargeted: {
-                highlight(item.id, $0)
-            }
-            .contextMenu {
-                ForEach(sections) { s in
-                    Button("Move to " + s.title) { _ = drop(["lightstudio/" + item.id.uuidString], s.id) }
-                }
-            }
+        }
     }
 }
 

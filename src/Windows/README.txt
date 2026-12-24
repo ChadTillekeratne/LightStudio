@@ -1,19 +1,23 @@
-LightStudio for Windows x64 (preview)
-Requires Windows 10 build 19041 or later with Bluetooth LE.
-Install with Setup or extract the whole portable ZIP before running LightStudio.exe.
-Quit other controllers first. Right-click the sun to quit or start at sign-in.
+LightStudio 2.11.1 for Windows x64
+Open LightStudio from Start or click the sun in the notification area. Right-click
+the sun for start at sign-in or Quit. Drag the Scenes or Devices heading onto the
+other to reorder. Click to collapse. Select one device at a time.
 
-Verge Max uses the existing Amaran Mini pairing or imports a single Verge Max
-from amaran Desktop on this PC. Use Manage > Import pairing to locate amaran.db
-manually. Keep the Amaran Mini controller.sqlite file private and intact.
+In Manage, add a TL60 over Bluetooth LE, enable Govee LAN control and scan, or
+put Nanoleaf into API pairing mode and choose Pair or enter its local IP. Windows
+protects Nanoleaf keys for your user profile. LAN controls require local network
+access. The protocols use unencrypted HTTP and UDP. Use a trusted network.
+A virtual machine may need an external USB Bluetooth adapter and bridged LAN.
 
-Open Manage to discover and add TL60 lights. If a tube ignores commands, try
-switching Extended to Legacy. Legacy supports white and RGB only. Power and
-slider values for tubes reflect commands, not readings from the light.
-Select a tile, Ctrl-click a group, or choose All lights. Only compatible
-connected lights respond. Some effects flash rapidly.
+For amaran, import amaran.db from your own Desktop account, import a dedicated
+.lspair export or pair a new light in Manage. Do not reuse an export on multiple
+computers. Store pairing files and passwords separately. The mesh database in
+%LOCALAPPDATA%\Amaran Mini is private. Quit other controllers before connecting.
+Factory setup is experimental. Only select your own unpaired Bluetooth light.
 
-Adjust sliders or apply a preset. Applying a preset also sends power on.
-Drag presets onto other presets or section headings. Edit to rename or remove
-presets and manage sections. In Manage, save per-light settings as a scene,
-then apply it to selected lights. Reconnect retries saved lights.
+Use Scenes > New for different settings for each checked device. Save leaves
+lights unchanged. Save and apply sends the settings. Some effects flash rapidly.
+Device Presets apply a shared value to compatible assigned lights. Click the
+device name under a preset to change assignments. Right-click for rename/move.
+Edit shows presets for the current device. Removing a shared preset removes
+it for every assigned light. Right-click a Nanoleaf scene to save it directly.
